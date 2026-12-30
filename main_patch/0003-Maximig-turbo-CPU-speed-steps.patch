@@ -1,7 +1,7 @@
-Subject: [PATCH] Maximig: the turbo core's CPU speed steps (25-133 MHz)
+Subject: [PATCH] Maximig: the turbo core's CPU speed steps (25-100 MHz)
 
 The 68040 clock becomes {cpu[7:6], cpu[1:0]}: 25, 33, 40, 50, 56 MHz and,
-for Maximig_Turbo.rbf, 66, 80, 100, 120, 133 MHz.  The configuration load
+for Maximig_Turbo.rbf, 66, 80, 85, 92, 100 MHz.  The configuration load
 keeps bits 7:6 for Maximig.
 
 ---
@@ -12,12 +12,12 @@ keeps bits 7:6 for Maximig.
  }
  
 +// Maximig's 68040 clock: the config word's {bits 7:6, bits 1:0}, in order
-+// of speed.  25-56 MHz are the regular core's; 66-133 MHz need the turbo
++// of speed.  25-56 MHz are the regular core's; 66-100 MHz need the turbo
 +// core (Maximig_Turbo.rbf: the CPU on a PLL of its own, overclocks beyond
 +// its timing analysis) and run at 56 MHz on the regular core.
-+static const unsigned char mx_speed_code[] = { 0x00, 0x01, 0x40, 0x02, 0x03, 0x41, 0x42, 0x43, 0x80, 0x81 };
++static const unsigned char mx_speed_code[] = { 0x00, 0x01, 0x40, 0x02, 0x03, 0x41, 0x42, 0x80, 0x81, 0x43 };
 +static const char *mx_speed_label[] = { "25MHz (A3640)", "33MHz", "40MHz", "50MHz", "56MHz",
-+	"66MHz Turbo", "80MHz Turbo", "100MHz Turbo", "120MHz Turbo", "133MHz Turbo" };
++	"66MHz Turbo", "80MHz Turbo", "85MHz Turbo", "92MHz Turbo", "100MHz Turbo" };
 +#define MX_SPEEDS ((int)(sizeof(mx_speed_code) / sizeof(mx_speed_code[0])))
 +
 +static int maximig_speed_index(unsigned char cpu)

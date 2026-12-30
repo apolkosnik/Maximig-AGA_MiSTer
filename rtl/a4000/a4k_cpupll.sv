@@ -32,8 +32,10 @@
 //    0101 66.67 MHz  (C0 18)   Turbo: beyond the timing analysis
 //    0110 80.00 MHz  (C0 15)   Turbo
 //    0111 100.0 MHz  (C0 12)   Turbo
-//    1000 120.0 MHz  (C0 10)   Turbo
-//    1001 133.3 MHz  (C0  9)   Turbo
+//    1000 85.71 MHz  (C0 14)   Turbo
+//    1001 92.31 MHz  (C0 13)   Turbo
+//  (120 and 133 MHz, C0 10 and 9, were dropped: a DE10-Nano gave a yellow
+//  screen at 100 MHz, so the finer steps below it are the useful ones)
 //    other: 57.14 MHz
 //  Above 57 MHz nothing is guaranteed: TimeQuest's worst-case model passes
 //  the CPU at about 52 MHz.  An unlucky chip or a warm board computes wrong
@@ -60,8 +62,8 @@ function automatic [8:0] c0_div(input [3:0] s);
 		4'b0101: c0_div = 9'd18;
 		4'b0110: c0_div = 9'd15;
 		4'b0111: c0_div = 9'd12;
-		4'b1000: c0_div = 9'd10;
-		4'b1001: c0_div = 9'd9;
+		4'b1000: c0_div = 9'd14;
+		4'b1001: c0_div = 9'd13;
 		default: c0_div = 9'd21;
 	endcase
 endfunction

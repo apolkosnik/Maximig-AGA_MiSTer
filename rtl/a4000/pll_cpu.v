@@ -3,7 +3,7 @@
 // Cyclone V reconfigurable integer fPLL (Intel CV-51002 & AN-661):
 // 50 MHz ref -> fixed 1200 MHz VCO (M=24, N=1; fractional mode with K=1, as
 // MiSTer's own PLLs; Quartus 17.0 wants mimic_fbclk_type gclk here); C0 = 21 (57.142857 MHz) as
-// compiled, rewritten at run time by a4k_cpupll (C0 48 .. 9: 25 .. 133.3 MHz)
+// compiled, rewritten at run time by a4k_cpupll (C0 48 .. 12: 25 .. 100 MHz)
 `timescale 1ns/10ps
 module pll_cpu (
     input  wire        refclk,

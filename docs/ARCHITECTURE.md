@@ -79,8 +79,8 @@ clock that Ramsey and Gary count (`cpu_ce`) follows the CPU's setting up to
 | 0101 | 66.67 MHz | 18 |
 | 0110 | 80.00 MHz | 15 |
 | 0111 | 100.0 MHz | 12 |
-| 1000 | 120.0 MHz | 10 |
-| 1001 | 133.3 MHz | 9 |
+| 1000 | 85.71 MHz | 14 |
+| 1001 | 92.31 MHz | 13 |
 
 Everything above 57 MHz is an overclock beyond TimeQuest's worst-case
 model (the CPU closes at about 52-54 MHz there): a board that cannot make a
@@ -309,7 +309,7 @@ A4000 System menu.  The config words are interpreted as:
 | config | bits | meaning here |
 |---|---|---|
 | chipset | N | NTSC (everything else: always AGA) |
-| CPU | SS (bits 7:6), TT | 68040 clock {SS, TT}: 0000 25 MHz, 0001 33 MHz, 0100 40 MHz, 0010 50 MHz, 0011 56.75 MHz; 0101-1001 the turbo build's 66.7-133.3 MHz (56.75 MHz in the regular build) |
+| CPU | SS (bits 7:6), TT | 68040 clock {SS, TT}: 0000 25 MHz, 0001 33 MHz, 0100 40 MHz, 0010 50 MHz, 0011 56.75 MHz; 0101-1001 the turbo build's 66.7, 80, 100, 85.7, 92.3 MHz (56.75 MHz in the regular build) |
 | CPU | P (bit 5) | bus timing: 0 A4000, 1 Fast |
 | memory | SS | motherboard RAM: none, 4, 8, 16 MB |
 | memory | FF, bit 7 | Zorro III RAM: none, 128, 128, 128, 256, 384 MB |

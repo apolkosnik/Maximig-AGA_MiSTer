@@ -57,7 +57,7 @@ set_global_assignment -name VERILOG_MACRO "MISTER_FB=1"
 set_global_assignment -name VERILOG_MACRO "MISTER_FB_PALETTE=1"
 
 # the turbo build: the CPU card on its own reconfigurable PLL (a4k_cpupll,
-# BeBox-style clocking), 25 MHz .. 133 MHz; only 57 MHz is timing-analysed
+# BeBox-style clocking), 25 MHz .. 100 MHz; only 57 MHz is timing-analysed
 set_global_assignment -name VERILOG_MACRO "MAXIMIG_CPU_PLL=1"
 
 source sys/sys.tcl
