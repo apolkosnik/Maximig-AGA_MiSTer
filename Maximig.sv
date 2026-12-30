@@ -301,11 +301,32 @@ wire  [6:0] IndirectUserOutFlop;
 wire        user_port_mode;
 assign USER_OUT = user_port_mode ? IndirectUserOutFlop : IndirectUserOutmt32;
 
+`ifdef MAXIMIG_CPU_PLL
+// the turbo build: the CPU card's own reconfigurable PLL (BeBox-style
+// clocking, a4k_cpupll); the machine passes the OSD's CPU setting out
+wire       clk_cpu_pll;
+wire [3:0] cpu_speed_sel;
+
+a4k_cpupll cpupll
+(
+	.clk_50(CLK_50M),
+	.rst(RESET),
+	.speed(cpu_speed_sel),
+	.clk_cpu(clk_cpu_pll),
+	.run(),
+	.active()
+);
+`endif
+
 a4k_machine machine
 (
 	.clk_114          (clk_114),
 	.clk_57           (clk_57),
 	.clk_sys          (clk_sys),
+`ifdef MAXIMIG_CPU_PLL
+	.clk_cpu_pll      (clk_cpu_pll),
+	.cpu_speed_sel    (cpu_speed_sel),
+`endif
 	.reset            (reset_d),
 
 	.clk7_en          (clk7_en),

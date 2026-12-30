@@ -54,6 +54,42 @@ base cycles that end on a CPU clock edge (`cpu_ce`), so CPU and motherboard
 form one synchronous design and every bus timing is counted in CPU clocks
 -- exactly as Ramsey, Buster and Gary count CPUCLK.
 
+### The turbo build (`Maximig_Turbo` revision, `MAXIMIG_CPU_PLL`)
+
+The BeBox core's clocking applied to the A3640: the 68040 and `a4k_a3640`
+run on a PLL of their own (`a4k_cpupll`, `pll_cpu.v` from BeBox_MiSTer):
+a fixed 1200 MHz VCO (50 MHz x 24) divided by C0.  A speed change stops the
+CPU's clock with a clock-control block, rewrites C0 through the PLL's
+reconfiguration port (AN-661, `sys/pll_cfg`), waits for lock and starts the
+clock again; nothing needs to drain, because everything the CPU shares with
+the motherboard is a toggle handshake or a synchronised level.
+`a4k_lb_cdc` carries the card's local-bus beat (`lb_req`/`lb_ack` and their
+payload) between the CPU's clock and `clk_57`; the reset, IPL, the RESET
+instruction and the level-7 acknowledge are synchronised.  The motherboard
+clock that Ramsey and Gary count (`cpu_ce`) follows the CPU's setting up to
+56.75 MHz and stays there above it.
+
+| {SS, TT} | CPU clock | C0 |
+|---|---:|---:|
+| 0000 | 25.00 MHz | 48 |
+| 0001 | 33.33 MHz | 36 |
+| 0100 | 40.00 MHz | 30 |
+| 0010 | 50.00 MHz | 24 |
+| 0011 | 57.14 MHz | 21 (compiled; the timing-analysed clock) |
+| 0101 | 66.67 MHz | 18 |
+| 0110 | 80.00 MHz | 15 |
+| 0111 | 100.0 MHz | 12 |
+| 1000 | 120.0 MHz | 10 |
+| 1001 | 133.3 MHz | 9 |
+
+Everything above 57 MHz is an overclock beyond TimeQuest's worst-case
+model (the CPU closes at about 52-54 MHz there): a board that cannot make a
+setting computes wrong results or crashes instead of refusing it.
+`main_patch/0003` gives Main_MiSTer's A4000 menu the ten steps (the regular
+core runs the turbo steps at 56.75 MHz).  `tb/cdc/run.sh` runs the AP68040's
+test programs through the card and the crossing with the CPU's clock
+changing and stopping at random.
+
 ## The CPU card (`a4k_a3640`)
 
 `ap68040` (its bus as the MC68040 user's manual describes it) and
@@ -273,7 +309,7 @@ A4000 System menu.  The config words are interpreted as:
 | config | bits | meaning here |
 |---|---|---|
 | chipset | N | NTSC (everything else: always AGA) |
-| CPU | TT | 68040 clock: 0 25 MHz, 1 33 MHz, 2 50 MHz, 3 56.75 MHz |
+| CPU | SS (bits 7:6), TT | 68040 clock {SS, TT}: 0000 25 MHz, 0001 33 MHz, 0100 40 MHz, 0010 50 MHz, 0011 56.75 MHz; 0101-1001 the turbo build's 66.7-133.3 MHz (56.75 MHz in the regular build) |
 | CPU | P (bit 5) | bus timing: 0 A4000, 1 Fast |
 | memory | SS | motherboard RAM: none, 4, 8, 16 MB |
 | memory | FF, bit 7 | Zorro III RAM: none, 128, 128, 128, 256, 384 MB |

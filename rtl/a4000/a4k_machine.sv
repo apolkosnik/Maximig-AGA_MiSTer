@@ -16,6 +16,12 @@ module a4k_machine
 	input             clk_114,       // SDRAM, DDR3
 	input             clk_57,        // the CPU card and the local bus
 	input             clk_sys,       // the chipset
+`ifdef MAXIMIG_CPU_PLL
+	// the turbo build: the CPU card's own clock (a4k_cpupll, outside) and
+	// the OSD's setting for it
+	input             clk_cpu_pll,
+	output reg  [3:0] cpu_speed_sel = 4'd0,
+`endif
 	input             reset,         // the MiSTer's reset (synchronised to clk_sys)
 
 	// Amiga clocks (amiga_clk, clk_sys domain)
@@ -170,15 +176,24 @@ wire  [6:0] memcfg;
 wire  [5:0] chipsetcfg;
 wire  [5:0] idecfg;
 
-// CPU clock: TT 0 25 MHz (A3640), 1 33 MHz, 2 50 MHz, 3 56.75 MHz; SS 01: 40 MHz
+// CPU clock: {SS, TT} 0000 25 MHz (A3640), 0001 33 MHz, 0010 50 MHz,
+// 0011 56.75 MHz, 0100 40 MHz; the turbo build's faster settings (0101 up:
+// 66.7, 80, 100, 120, 133.3 MHz) run at 56.75 MHz here.  In the turbo build
+// (MAXIMIG_CPU_PLL) the CPU has a4k_cpupll's clock at {SS, TT} and this is
+// the motherboard's: Ramsey's and Gary's wait states count it (cpu_ce), so
+// it follows the CPU up to 56.75 MHz and stays there above, as a fixed PCI
+// bus does on the BeBox.
 reg [2:0] cpu_speed;
 always @(posedge clk_57) begin
-	if (cpucfg[4:3] == 2'b01) cpu_speed <= 3'd2;
-	else case (cpucfg[1:0])
-		2'd0: cpu_speed <= 3'd0;
-		2'd1: cpu_speed <= 3'd1;
-		2'd2: cpu_speed <= 3'd3;
-		2'd3: cpu_speed <= 3'd4;
+`ifdef MAXIMIG_CPU_PLL
+	cpu_speed_sel <= {cpucfg[4:3], cpucfg[1:0]};
+`endif
+	case ({cpucfg[4:3], cpucfg[1:0]})
+		4'b0000: cpu_speed <= 3'd0;   // 25
+		4'b0001: cpu_speed <= 3'd1;   // 33
+		4'b0010: cpu_speed <= 3'd3;   // 50
+		4'b0100: cpu_speed <= 3'd2;   // 40
+		default: cpu_speed <= 3'd4;   // 56.75
 	endcase
 end
 
@@ -192,14 +207,21 @@ wire       z3ram128_fit = (z3cfg != 3'd0) && (z3cfg != 3'd4);
 
 wire       cpu_ce;
 wire       clk_cpu;
+wire       clk_mb;      // the motherboard's view of the CPU clock (unused in the turbo build)
 
 a4k_cpuclk cpuclk
 (
 	.clk_57(clk_57),
 	.speed(cpu_speed),
 	.cpu_ce(cpu_ce),
-	.clk_cpu(clk_cpu)
+	.clk_cpu(clk_mb)
 );
+
+`ifdef MAXIMIG_CPU_PLL
+assign clk_cpu = clk_cpu_pll;
+`else
+assign clk_cpu = clk_mb;
+`endif
 
 assign dbg_cpu_ce = cpu_ce;
 
@@ -218,14 +240,40 @@ wire        c_rw_n, c_ts_n, c_ta_n, c_tea_n, c_tci_n, c_tbi_n, c_avec_n;
 wire  [1:0] c_siz, c_tt;
 wire  [2:0] c_tm;
 
+`ifndef MAXIMIG_CPU_PLL
 // the CPU's reset input, on its own clock's edges
 reg cpu_rsti_n = 1'b0;
 always @(posedge clk_57) if (cpu_ce) cpu_rsti_n <= sys_rst_n;
 
+// the CPU's outputs to the motherboard: on clk_57's edges already
+wire cpu_rsto_m = cpu_rsto_n;
+wire iack7_m    = iack7_t;
+`else
+// the turbo build: the reset input synchronised to the CPU's own clock;
+// the RESET instruction and the level-7 acknowledge's toggle synchronised
+// to clk_57 (both last many clocks or are toggles)
+(* altera_attribute = "-name SYNCHRONIZER_IDENTIFICATION FORCED_IF_ASYNCHRONOUS" *)
+reg rsti_meta = 1'b0;
+reg cpu_rsti_n = 1'b0;
+always @(posedge clk_cpu) begin
+	rsti_meta  <= sys_rst_n;
+	cpu_rsti_n <= rsti_meta;
+end
+
+(* altera_attribute = "-name SYNCHRONIZER_IDENTIFICATION FORCED_IF_ASYNCHRONOUS" *)
+reg [1:0] cpuo_meta = 2'b10;
+reg       cpu_rsto_m = 1'b1, iack7_m = 1'b0;
+always @(posedge clk_57) begin
+	cpuo_meta  <= {cpu_rsto_n, iack7_t};
+	cpu_rsto_m <= cpuo_meta[1];
+	iack7_m    <= cpuo_meta[0];
+end
+`endif
+
 // the RESET instruction for the clk_sys boards (IDE, A2065, Toccata), taken
 // on clk_sys (the chipset takes its own)
 reg cpu_rsto_sys_n = 1'b1;
-always @(posedge clk_sys) cpu_rsto_sys_n <= cpu_rsto_n;
+always @(posedge clk_sys) cpu_rsto_sys_n <= cpu_rsto_m;
 
 // the CPU's debug outputs: the PC sampler's recorder and the benches
 // read them; a release build leaves them out (their loads cost the fit)
@@ -282,10 +330,55 @@ wire  [2:0] lb_tm;
 wire  [2:0] card_pre  = 3'd0;
 wire  [2:0] card_post = 3'd0;
 
+`ifndef MAXIMIG_CPU_PLL
+// the card's side of the local bus is the motherboard's
+wire        c_lb_req, c_lb_we, c_lb_line;
+wire [31:2] c_lb_addr;
+wire  [3:0] c_lb_be;
+wire [31:0] c_lb_wdata;
+wire  [1:0] c_lb_beat, c_lb_tt;
+wire  [2:0] c_lb_tm;
+assign lb_req = c_lb_req; assign lb_we = c_lb_we; assign lb_line = c_lb_line;
+assign lb_addr = c_lb_addr; assign lb_be = c_lb_be; assign lb_wdata = c_lb_wdata;
+assign lb_beat = c_lb_beat; assign lb_tt = c_lb_tt; assign lb_tm = c_lb_tm;
+wire        c_lb_ack   = lb_ack;
+wire [31:0] c_lb_rdata = lb_rdata;
+wire        c_lb_berr  = lb_berr;
+wire        c_lb_ci    = lb_ci;
+wire        card_ce    = cpu_ce;
+`else
+// the turbo build: the card runs on the CPU's clock, every clock, and its
+// beats cross to clk_57 in a4k_lb_cdc
+wire        c_lb_req, c_lb_we, c_lb_line, c_lb_ack, c_lb_berr, c_lb_ci;
+wire [31:2] c_lb_addr;
+wire  [3:0] c_lb_be;
+wire [31:0] c_lb_wdata, c_lb_rdata;
+wire  [1:0] c_lb_beat, c_lb_tt;
+wire  [2:0] c_lb_tm;
+wire        card_ce = 1'b1;
+
+a4k_lb_cdc lb_cdc
+(
+	.clk_c(clk_cpu),
+	.c_req(c_lb_req), .c_ack(c_lb_ack), .c_addr(c_lb_addr), .c_be(c_lb_be), .c_we(c_lb_we),
+	.c_wdata(c_lb_wdata), .c_line(c_lb_line), .c_beat(c_lb_beat), .c_tt(c_lb_tt), .c_tm(c_lb_tm),
+	.c_rdata(c_lb_rdata), .c_berr(c_lb_berr), .c_ci(c_lb_ci),
+
+	.clk_m(clk_57),
+	.m_req(lb_req), .m_ack(lb_ack), .m_addr(lb_addr), .m_be(lb_be), .m_we(lb_we),
+	.m_wdata(lb_wdata), .m_line(lb_line), .m_beat(lb_beat), .m_tt(lb_tt), .m_tm(lb_tm),
+	.m_rdata(lb_rdata), .m_berr(lb_berr), .m_ci(lb_ci)
+);
+`endif
+
 a4k_a3640 a3640
 (
+`ifdef MAXIMIG_CPU_PLL
+	.clk(clk_cpu),
+`else
 	.clk(clk_57),
-	.ce(cpu_ce),
+`endif
+	.ce(card_ce),
 	.reset(~cpu_rsti_n),
 
 	.a(c_a),
@@ -307,19 +400,19 @@ a4k_a3640 a3640
 	.pre(card_pre),
 	.post(card_post),
 
-	.lb_req(lb_req),
-	.lb_ack(lb_ack),
-	.lb_addr(lb_addr),
-	.lb_be(lb_be),
-	.lb_we(lb_we),
-	.lb_wdata(lb_wdata),
-	.lb_line(lb_line),
-	.lb_beat(lb_beat),
-	.lb_tt(lb_tt),
-	.lb_tm(lb_tm),
-	.lb_rdata(lb_rdata),
-	.lb_berr(lb_berr),
-	.lb_ci(lb_ci),
+	.lb_req(c_lb_req),
+	.lb_ack(c_lb_ack),
+	.lb_addr(c_lb_addr),
+	.lb_be(c_lb_be),
+	.lb_we(c_lb_we),
+	.lb_wdata(c_lb_wdata),
+	.lb_line(c_lb_line),
+	.lb_beat(c_lb_beat),
+	.lb_tt(c_lb_tt),
+	.lb_tm(c_lb_tm),
+	.lb_rdata(c_lb_rdata),
+	.lb_berr(c_lb_berr),
+	.lb_ci(c_lb_ci),
 
 	.dbg_state()
 );
@@ -339,7 +432,7 @@ assign dbg_lb_data = lb_we ? lb_wdata : lb_rdata;
 reg io_reset_57, sys_reset_57, sys_reset_57_d;
 always @(posedge clk_57) begin
 	sys_reset_57   <= ~sys_rst_n;
-	io_reset_57    <= ~sys_rst_n | ~cpu_rsto_n;
+	io_reset_57    <= ~sys_rst_n | ~cpu_rsto_m;
 	sys_reset_57_d <= sys_reset_57;
 end
 
@@ -497,7 +590,7 @@ a4k_lbus lbus
 	.ovl(ovl),
 	.extrom_on(extrom_on),
 	.gary_ien(gary_ien),
-	.iack7_t(iack7_t),
+	.iack7_t(iack7_m),
 	.cart_ar(cart_ar_on),
 	.freeze_t(freeze_t),
 	.nmi_t(cart_nmi_t),
@@ -926,8 +1019,8 @@ a4k_chipset chipset
 	.ram_long     (ram_long         ),
 	._cpu_dtack   (chip_dtack       ),
 	._cpu_reset   (sys_rst_n        ),
-	._cpu_reset_in(cpu_rsto_n       ),
-	.iack7_t      (iack7_t          ),
+	._cpu_reset_in(cpu_rsto_m       ),
+	.iack7_t      (iack7_m          ),
 	.cart_ar      (cart_ar          ),
 	.cart_ar_on   (cart_ar_on       ),
 	.freeze_t     (freeze_t         ),
