@@ -237,6 +237,16 @@ localparam CPU_DEBUG = 1'b1;
 localparam CPU_DEBUG = 1'b0;
 `endif
 
+// the I-cache self-snoop (AP68040 ic_self, not a 68040 behaviour): the
+// CPU's own stores update cached code, so 68000-68030 software that copies
+// or patches code without CINV/CPUSH (depackers) runs; MAXIMIG_REAL040_IC
+// builds the real 68040's behaviour
+`ifdef MAXIMIG_REAL040_IC
+localparam CPU_IC_SELF = 1'b0;
+`else
+localparam CPU_IC_SELF = 1'b1;
+`endif
+
 ap68040 #(.DEBUG(CPU_DEBUG)) cpu
 (
 	.clk(clk_cpu),
@@ -252,7 +262,7 @@ ap68040 #(.DEBUG(CPU_DEBUG)) cpu
 	.ta_n(c_ta_n), .tea_n(c_tea_n), .tci_n(c_tci_n), .tbi_n(c_tbi_n),
 	.ipl_n(gary_ien ? cpu_ipl_n : 3'b111), .avec_n(c_avec_n),   // Gary's interrupt master
 	.br_n(), .bg_n(1'b0), .bb_n_i(1'b1), .bb_n_o(), .bb_oe(),
-	.rsto_n(cpu_rsto_n), .cdis_n(1'b1), .mdis_n(1'b1), .ipend_n(), .pst(),
+	.rsto_n(cpu_rsto_n), .cdis_n(1'b1), .mdis_n(1'b1), .ic_self(CPU_IC_SELF), .ipend_n(), .pst(),
 
 	.dbg_pc(dbg_pc), .dbg_retire(dbg_retire), .dbg_rinfo(dbg_rinfo), .dbg_xgo(dbg_xgo), .dbg_xvec(dbg_xvec), .dbg_xpc(dbg_xpc),
 	.dbg_hfgo(dbg_hfgo), .dbg_hfld(dbg_hfld), .dbg_hfa(dbg_hfa), .dbg_hff(dbg_hff), .dbg_hfpc(dbg_hfpc),
