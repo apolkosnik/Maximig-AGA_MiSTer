@@ -17,8 +17,8 @@
 //       needs to drain: every signal the CPU shares with the motherboard is
 //       a toggle handshake or a synchronised level, and those hold while
 //       its clock is stopped.
-//    2. the new C0 goes into the PLL (mode, C counter, start), then the
-//       controller waits for lock and a settling time;
+//    2. the new VCO fraction K and C0 go into the PLL (mode, K, start, C
+//       counter, start), then the controller waits for lock and settling;
 //    3. the enable rises again.
 //  The PLL is compiled at C0 = 21 (57.14 MHz, the timing analysis's clock);
 //  the controller programs the OSD's speed after the first lock.
@@ -34,9 +34,13 @@
 //    0111 100.0 MHz  (C0 12)   Turbo
 //    1000 85.71 MHz  (C0 14)   Turbo
 //    1001 92.31 MHz  (C0 13)   Turbo
-//  (120 and 133 MHz, C0 10 and 9, were dropped: a DE10-Nano gave a yellow
-//  screen at 100 MHz, so the finer steps below it are the useful ones)
+//    1010 88.00 MHz  (C0 14, VCO 1232 MHz: K = .64)   Turbo
+//    1011 54.00 MHz  (C0 23, VCO 1242 MHz: K = .84)   inside the timing analysis
 //    other: 57.14 MHz
+//  The VCO is 50 MHz x (24 + K/2^32): K = 1 (1200 MHz) except where shown.
+//  (120 and 133 MHz, C0 10 and 9, were dropped: a DE10-Nano gave a yellow
+//  screen at 100 MHz and a grey one at 92.3 MHz, so the finer steps below
+//  them are the useful ones)
 //  Above 57 MHz nothing is guaranteed: TimeQuest's worst-case model passes
 //  the CPU at about 52 MHz.  An unlucky chip or a warm board computes wrong
 //  results or crashes rather than refusing to run.
@@ -64,8 +68,24 @@ function automatic [8:0] c0_div(input [3:0] s);
 		4'b0111: c0_div = 9'd12;
 		4'b1000: c0_div = 9'd14;
 		4'b1001: c0_div = 9'd13;
+		4'b1010: c0_div = 9'd14;
+		4'b1011: c0_div = 9'd23;
 		default: c0_div = 9'd21;
 	endcase
+endfunction
+
+// the VCO's fraction K (fractional mode: VCO = 50 MHz x (24 + K/2^32))
+function automatic [31:0] frac_k(input [3:0] s);
+	case (s)
+		4'b1010: frac_k = 32'd2748779069;   // .64: 1232 MHz
+		4'b1011: frac_k = 32'd3607772529;   // .84: 1242 MHz
+		default: frac_k = 32'd1;            // 1200 MHz
+	endcase
+endfunction
+
+// a setting as the PLL sees it: the unused codes are 57.14 MHz (0011)
+function automatic [3:0] norm(input [3:0] s);
+	norm = (s <= 4'b1011) ? s : 4'b0011;
 endfunction
 
 // the C counter register (AN-661): [22:18] counter, [17] odd-division duty
@@ -168,7 +188,8 @@ always @(posedge clk_50) begin
 end
 
 localparam [3:0] S_LOCK = 4'd0, S_IDLE = 4'd1, S_STOP = 4'd2, S_MODE = 4'd3, S_C0 = 4'd4,
-                 S_START = 4'd5, S_BUSY = 4'd6, S_RELOCK = 4'd7, S_GO = 4'd8;
+                 S_START = 4'd5, S_BUSY = 4'd6, S_RELOCK = 4'd7, S_GO = 4'd8,
+                 S_K = 4'd9, S_KSTART = 4'd10, S_KBUSY = 4'd11;
 reg  [3:0] st = S_LOCK;
 reg  [3:0] want = 4'd3;
 reg [11:0] cnt = 12'd0;      // lock settling, 4096 clk_50 cycles (82 us)
@@ -193,8 +214,8 @@ always @(posedge clk_50) begin
 				else if (cnt != 12'hFFF) cnt <= cnt + 1'd1;
 				else begin
 					cnt <= 12'd0;
-					if (c0_div(sp_clean) != c0_div(active)) begin
-						want <= sp_clean;
+					if (norm(sp_clean) != active) begin
+						want <= norm(sp_clean);
 						st   <= S_STOP;
 					end
 					else st <= S_GO;
@@ -203,8 +224,8 @@ always @(posedge clk_50) begin
 
 			S_IDLE: begin
 				run <= en_sync;
-				if (c0_div(sp_clean) != c0_div(active)) begin
-					want  <= sp_clean;
+				if (norm(sp_clean) != active) begin
+					want  <= norm(sp_clean);
 					pause <= 1'b1;
 					st    <= S_STOP;
 				end
@@ -219,7 +240,24 @@ always @(posedge clk_50) begin
 				st          <= S_MODE;
 			end
 
+			// the VCO first (K, then start), then C0 (then start)
 			S_MODE: if (!cfg_write && !cfg_waitrequest) begin
+				cfg_address <= 6'd7;           // K
+				cfg_data    <= frac_k(want);
+				cfg_write   <= 1'b1;
+				st          <= S_K;
+			end
+
+			S_K: if (!cfg_write && !cfg_waitrequest) begin
+				cfg_address <= 6'd2;           // start
+				cfg_data    <= 32'd0;
+				cfg_write   <= 1'b1;
+				st          <= S_KSTART;
+			end
+
+			S_KSTART: if (!cfg_write && !cfg_waitrequest) st <= S_KBUSY;
+
+			S_KBUSY: if (!cfg_waitrequest) begin
 				cfg_address <= 6'd5;           // C0
 				cfg_data    <= c0_word(want);
 				cfg_write   <= 1'b1;

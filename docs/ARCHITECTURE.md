@@ -58,7 +58,8 @@ form one synchronous design and every bus timing is counted in CPU clocks
 
 The BeBox core's clocking applied to the A3640: the 68040 and `a4k_a3640`
 run on a PLL of their own (`a4k_cpupll`, `pll_cpu.v` from BeBox_MiSTer):
-a fixed 1200 MHz VCO (50 MHz x 24) divided by C0.  A speed change stops the
+a 1200 MHz VCO (50 MHz x 24, fractional K = 1) divided by C0; the 88 and
+54 MHz steps move the VCO's fraction K too.  A speed change stops the
 CPU's clock with a clock-control block, rewrites C0 through the PLL's
 reconfiguration port (AN-661, `sys/pll_cfg`), waits for lock and starts the
 clock again; nothing needs to drain, because everything the CPU shares with
@@ -81,6 +82,8 @@ clock that Ramsey and Gary count (`cpu_ce`) follows the CPU's setting up to
 | 0111 | 100.0 MHz | 12 |
 | 1000 | 85.71 MHz | 14 |
 | 1001 | 92.31 MHz | 13 |
+| 1010 | 88.00 MHz | 14 (VCO 1232 MHz) |
+| 1011 | 54.00 MHz | 23 (VCO 1242 MHz; inside the timing analysis) |
 
 Everything above 57 MHz is an overclock beyond TimeQuest's worst-case
 model (the CPU closes at about 52-54 MHz there): a board that cannot make a
@@ -309,7 +312,7 @@ A4000 System menu.  The config words are interpreted as:
 | config | bits | meaning here |
 |---|---|---|
 | chipset | N | NTSC (everything else: always AGA) |
-| CPU | SS (bits 7:6), TT | 68040 clock {SS, TT}: 0000 25 MHz, 0001 33 MHz, 0100 40 MHz, 0010 50 MHz, 0011 56.75 MHz; 0101-1001 the turbo build's 66.7, 80, 100, 85.7, 92.3 MHz (56.75 MHz in the regular build) |
+| CPU | SS (bits 7:6), TT | 68040 clock {SS, TT}: 0000 25 MHz, 0001 33 MHz, 0100 40 MHz, 0010 50 MHz, 0011 56.75 MHz; 0101-1011 the turbo build's 66.7, 80, 100, 85.7, 92.3, 88, 54 MHz (56.75 MHz in the regular build) |
 | CPU | P (bit 5) | bus timing: 0 A4000, 1 Fast |
 | memory | SS | motherboard RAM: none, 4, 8, 16 MB |
 | memory | FF, bit 7 | Zorro III RAM: none, 128, 128, 128, 256, 384 MB |

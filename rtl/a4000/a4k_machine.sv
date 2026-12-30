@@ -178,7 +178,8 @@ wire  [5:0] idecfg;
 
 // CPU clock: {SS, TT} 0000 25 MHz (A3640), 0001 33 MHz, 0010 50 MHz,
 // 0011 56.75 MHz, 0100 40 MHz; the turbo build's faster settings (0101 up:
-// 66.7, 80, 100, 85.7, 92.3 MHz) run at 56.75 MHz here.  In the turbo build
+// 66.7, 80, 100, 85.7, 92.3, 88 MHz) run at 56.75 MHz here, 1011 (54 MHz)
+// at 50 MHz.  In the turbo build
 // (MAXIMIG_CPU_PLL) the CPU has a4k_cpupll's clock at {SS, TT} and this is
 // the motherboard's: Ramsey's and Gary's wait states count it (cpu_ce), so
 // it follows the CPU up to 56.75 MHz and stays there above, as a fixed PCI
@@ -193,6 +194,7 @@ always @(posedge clk_57) begin
 		4'b0001: cpu_speed <= 3'd1;   // 33
 		4'b0010: cpu_speed <= 3'd3;   // 50
 		4'b0100: cpu_speed <= 3'd2;   // 40
+		4'b1011: cpu_speed <= 3'd3;   // 54 (the turbo build): the motherboard at 50
 		default: cpu_speed <= 3'd4;   // 56.75
 	endcase
 end

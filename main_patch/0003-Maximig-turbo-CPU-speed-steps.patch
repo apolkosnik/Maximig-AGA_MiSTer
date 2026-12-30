@@ -1,36 +1,39 @@
 Subject: [PATCH] Maximig: the turbo core's CPU speed steps (25-100 MHz)
 
 The 68040 clock becomes {cpu[7:6], cpu[1:0]}: 25, 33, 40, 50, 56 MHz and,
-for Maximig_Turbo.rbf, 66, 80, 85, 92, 100 MHz.  The configuration load
-keeps bits 7:6 for Maximig.
+for Maximig_Turbo.rbf, 54, 66, 80, 85, 88, 92, 100 MHz.  The configuration
+load keeps bits 7:6 for Maximig.
 
 ---
 --- a/menu.cpp
 +++ b/menu.cpp
-@@ -1114,6 +1114,32 @@
+@@ -1112,8 +1112,35 @@
+ {
+ 	pclose((FILE *)arg);
  	return NULL;
- }
- 
++}
++
 +// Maximig's 68040 clock: the config word's {bits 7:6, bits 1:0}, in order
-+// of speed.  25-56 MHz are the regular core's; 66-100 MHz need the turbo
-+// core (Maximig_Turbo.rbf: the CPU on a PLL of its own, overclocks beyond
-+// its timing analysis) and run at 56 MHz on the regular core.
-+static const unsigned char mx_speed_code[] = { 0x00, 0x01, 0x40, 0x02, 0x03, 0x41, 0x42, 0x80, 0x81, 0x43 };
-+static const char *mx_speed_label[] = { "25MHz (A3640)", "33MHz", "40MHz", "50MHz", "56MHz",
-+	"66MHz Turbo", "80MHz Turbo", "85MHz Turbo", "92MHz Turbo", "100MHz Turbo" };
++// of speed.  54 MHz and 66-100 MHz need the turbo core (Maximig_Turbo.rbf:
++// the CPU on a PLL of its own; 54 MHz is inside its timing analysis, 66 MHz
++// and up are overclocks); the regular core runs 54 MHz at 50 MHz and the
++// others at 56 MHz.
++static const unsigned char mx_speed_code[] = { 0x00, 0x01, 0x40, 0x02, 0x83, 0x03, 0x41, 0x42, 0x80, 0x82, 0x81, 0x43 };
++static const char *mx_speed_label[] = { "25MHz (A3640)", "33MHz", "40MHz", "50MHz", "54MHz", "56MHz",
++	"66MHz Turbo", "80MHz Turbo", "85MHz Turbo", "88MHz Turbo", "92MHz Turbo", "100MHz Turbo" };
 +#define MX_SPEEDS ((int)(sizeof(mx_speed_code) / sizeof(mx_speed_code[0])))
 +
 +static int maximig_speed_index(unsigned char cpu)
 +{
 +	for (int i = 0; i < MX_SPEEDS; i++) if ((cpu & 0xC3) == mx_speed_code[i]) return i;
-+	return 4;
++	return 5;
 +}
 +
 +static const char *maximig_speed_name(unsigned char cpu)
 +{
 +	return mx_speed_label[maximig_speed_index(cpu)];
-+}
-+
+ }
+ 
 +static unsigned char maximig_speed_step(unsigned char cpu, int dir)
 +{
 +	int i = (maximig_speed_index(cpu) + dir + MX_SPEEDS) % MX_SPEEDS;
@@ -40,7 +43,7 @@ keeps bits 7:6 for Maximig.
  void HandleUI(void)
  {
  	PROFILE_FUNCTION();
-@@ -6593,11 +6619,10 @@
+@@ -6593,11 +6620,10 @@
  		{
  			// the Amiga 4000/040: the 68040's clock and bus timing, the
  			// motherboard's RAM and the Zorro III RAM board
@@ -53,7 +56,7 @@ keeps bits 7:6 for Maximig.
  			OsdWrite(m++, s, menusub == 0, 0);
  			sprintf(s, " Bus      : %s", (minimig_config.cpu & 0x20) ? "Fast" : "A4000");
  			OsdWrite(m++, s, menusub == 1, 0);
-@@ -6681,7 +6706,7 @@
+@@ -6681,7 +6707,7 @@
  		{
  			if (menusub == 0)
  			{
